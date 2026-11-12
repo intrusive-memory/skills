@@ -6,6 +6,12 @@ allowed-tools: Bash, Read, Edit, Write
 
 # Toggle Sibling Libraries
 
+> **`--to sibling` is RETIRED (2026-11-04).** intrusive-memory/* dependencies are plain remote
+> `.upToNextMajor(from:)` pins on every branch. Use this skill only with `--to remote --no-resolve`
+> to strip leftover scaffolding. If asked to restore the sibling pattern, push back and confirm with
+> the user first: it made local and CI builds compile different source and hid floor bugs.
+
+
 This skill rewrites `Package.swift` between two states.
 
 **Sibling state (development branches):** intrusive-memory/* dependencies are routed through a `sibling(_:remote:from:)` helper that prefers a `../<name>` checkout when present and falls back to the remote pin. Lets a developer make coordinated changes across several intrusive-memory packages without publishing intermediate releases.

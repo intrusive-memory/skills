@@ -234,7 +234,7 @@ def strip_scaffold(text: str) -> str:
 
     # Drop `import Foundation` if Foundation/FileManager/ProcessInfo are no longer referenced
     if not re.search(r"\b(FileManager|ProcessInfo|NSString|URLSession|UserDefaults|Bundle|Date|Data|FileHandle)\b", new_text):
-        new_text = re.sub(r"^import Foundation[^\n]*\n", "", new_text, count=1, flags=re.MULTILINE)
+        new_text = re.sub(r"^import Foundation[ \t]*\n", "", new_text, count=1, flags=re.MULTILINE)
 
     # Collapse runs of 3+ blank lines to 2
     new_text = re.sub(r"\n{3,}", "\n\n", new_text)
@@ -253,7 +253,12 @@ def insert_scaffold(text: str) -> str:
 
     # Place `import Foundation` above `import PackageDescription` if not already present.
     # Convention in the canonical files: Foundation first, then PackageDescription.
-    if "import Foundation" not in text:
+    # Match a real `import Foundation` *statement* (start of line), NOT any "Foundation"
+    # substring — a comment like `// FoundationModels ...` must not count as present,
+    # otherwise the helper block ships without the import it needs (NSString/ProcessInfo/
+    # FileManager) and the manifest fails to resolve. `\b` keeps `import FoundationModels`
+    # from matching.
+    if not re.search(r"^import Foundation\b", text, flags=re.MULTILINE):
         text = text[:idx] + CANONICAL_FOUNDATION_IMPORT + text[idx:]
         idx += len(CANONICAL_FOUNDATION_IMPORT)
 
