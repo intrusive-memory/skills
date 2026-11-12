@@ -1,0 +1,23 @@
+{
+  "skill_name": "acervo-cdn-setup",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Scan the SwiftVoxAlta repository at ~/Projects/SwiftVoxAlta for SwiftAcervo model usage. Audit what TTS models are configured and check if there's an existing CDN upload workflow. Show me the detection results and what needs to be set up.",
+      "expected_output": "Audit report showing: detected TTS models (Qwen3, Kokoro, Piper variants), detection sources, status of existing workflows, and recommendation to generate ensure-model-cdn.yml with matrix strategy",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Generate the ensure-model-cdn.yml workflow for SwiftBruja at ~/Projects/SwiftBruja. The repo uses Qwen3 with multiple shards. Show me the generated YAML with the matrix strategy for all model variants.",
+      "expected_output": "Complete YAML workflow with strategy matrix containing all detected Qwen3 shard variants, proper env vars substitution, macOS-26 runner, and homebrew acervo binary installation steps",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Audit SwiftProyecto at ~/Projects/SwiftProyecto. This repo should already be compliant with the ACERVO pattern. Verify the status and list what's currently in place.",
+      "expected_output": "Audit report showing compliant status, detected Phi-3 model, existing ensure-model-cdn.yml already present, no legacy workflows to remove",
+      "files": []
+    }
+  ]
+}

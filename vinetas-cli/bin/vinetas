@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+#
+# vinetas — deterministic, sandboxed invocation of the SIGNED VinetasCLI.
+#
+# Guarantees the CLI reads the GUI's shared App Group model cache
+# (`group.intrusive-memory.models` → .../SharedModels) and can NEVER be diverted
+# into a private folder where it would re-download multi-GB weights:
+#
+#   • Resolves the signed, entitled binary via find-vinetas-cli.sh (worktree
+#     and unsigned builds are rejected there).
+#   • unset ACERVO_MODELS_DIR — kills any ambient override that would point the
+#     cache at a private/mirror directory the GUI doesn't use.
+#   • export ACERVO_APP_GROUP_ID=<the GUI's group> — pins resolution to the same
+#     App Group the GUI populates (matches the binary's entitlement), so it also
+#     works in clean/cron shells that never sourced your profile.
+#
+# Pass-through: every argument after the script name goes straight to the CLI.
+#   vinetas list --json
+#   vinetas generate "a noir alley" -o "$(vinetas info --print-io-dir)/panel.png"
+#
+# Diagnostics (do not launch the CLI):
+#   vinetas --print-shared-dir   # the exact dir the signed CLI will read
+#   vinetas --print-binary       # the resolved signed binary path
+#
+set -euo pipefail
+
+GROUP="group.intrusive-memory.models"
+SHARED="$HOME/Library/Group Containers/$GROUP/SharedModels"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+case "${1:-}" in
+  --print-shared-dir) echo "$SHARED"; exit 0 ;;
+  --print-binary)     exec "$HERE/find-vinetas-cli.sh" ;;
+esac
+
+CLI="$("$HERE/find-vinetas-cli.sh")" || exit 1
+
+# Deterministic environment — see header.
+unset ACERVO_MODELS_DIR
+export ACERVO_APP_GROUP_ID="$GROUP"
+
+exec "$CLI" "$@"
