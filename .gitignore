@@ -2,3 +2,30 @@ insurance/
 .DS_Store
 __pycache__/
 *.pyc
+
+# Machine artifacts
+default.profraw
+
+# Eval run output (skill-creator workspaces)
+*-workspace/
+
+# Account-synced skills (managed by Claude, some proprietary)
+synced/
+
+# Third-party skills, installed or vendored, not ours to republish
+pdf/
+brand-guidelines/
+canvas-design/
+claude-api/
+frontend-design/
+doc-coauthoring/
+no-ai-slop/
+graphify/
+skill-creator/
+
+# Symlinks to skills that live in other repos (package-collection, ~/.agents, mattpocock/skills)
+asc-*
+dossier-editor
+handoff
+mission-supervisor
+storyboard-flipbook
