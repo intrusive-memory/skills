@@ -1,7 +1,7 @@
 ---
 type: skill
 name: branch-hygiene
-description: Post-release branch hygiene for any repo with a long-lived `development` → `main` pair. Syncs `development` onto `main` (detecting squash-merge phantoms vs. plain merge commits and picking the right procedure), marks the next development cycle (libraries get `X.Y.Z-dev`, with `Package.swift` left remote-only; apps get every `MARKETING_VERSION` bumped so `development` leads `main` again), and opens the draft `Development → Main` PR that collects the next cycle's work. Runs as the final step of `/ship-swift-library` and `/ship-app`, and standalone with `--sync-only` as a preflight whenever `development` has drifted behind `main`. Use when asked to "sync development with main", "start the next dev cycle", "open the next-cycle PR", "rebase development after the release", or "clean up the branches after shipping".
+description: Post-release branch hygiene for any repo with a long-lived `development` → `main` pair. Syncs `development` onto `main` and marks the next development cycle (libraries get `X.Y.Z-dev`, with `Package.swift` left remote-only; apps get every `MARKETING_VERSION` bumped so `development` leads `main` again), all through a PR into `development` (never a direct or force push), then opens the draft `Development → Main` PR that collects the next cycle's work. Runs as the final step of `/ship-swift-library` and `/ship-app`, and standalone with `--sync-only` as a preflight whenever `development` has drifted behind `main`. Use when asked to "sync development with main", "start the next dev cycle", "open the next-cycle PR", "rebase development after the release", or "clean up the branches after shipping".
 allowed-tools: Bash, Read, Grep, Glob, Edit, Skill
 dependencies: []
 ---
@@ -16,7 +16,7 @@ next cycle's work. This skill owns that tail so `/ship-swift-library` and
 
 **Three outcomes, always in this order:**
 
-1. **`development` contains `main`'s tip.** `git merge-base --is-ancestor origin/main origin/development` passes, with no phantom commits left over from a squash merge.
+1. **`development` contains `main`'s tip.** `git merge-base --is-ancestor origin/main origin/development` passes.
 2. **`development` leads `main` by exactly one "next cycle" commit.** For a library that is the `X.Y.Z-dev` stamp (`Package.swift` stays remote-only; the sibling pattern is retired); for an app it is the `MARKETING_VERSION` bump to the next version. Either way the branch is never bit-identical to `main`.
 3. **A draft `Development → Main` PR is open.** It is the landing target for the next cycle. Draft means "not ready" — the next ship cycle marks it ready right before merging.
 
@@ -29,7 +29,7 @@ next cycle's work. This skill owns that tail so `/ship-swift-library` and
 | Argument | Meaning |
 |---|---|
 | `<released-version>` | The clean semver that just shipped (`1.4.3`). Defaults to the newest `v*` tag reachable from `origin/main`. |
-| `--pr <n>` | The `development → main` PR that was just merged. Used to tell squash phantoms apart from genuinely new work. Defaults to the most recently merged `development → main` PR. |
+| `--pr <n>` | The `development → main` PR that was just merged. Reported for traceability. Defaults to the most recently merged `development → main` PR. |
 | `--next` | **Apps only.** Which component of `MARKETING_VERSION` to advance on `development`. Default `patch`. Ignored for libraries, whose next version is chosen at the *next* ship, not now. |
 | `--sync-only` | Stop after outcome 1. This is the preflight mode `/ship-swift-library` Step 0 uses when `development` has drifted behind `main`. |
 | `--unattended` | Never prompt. Also implied when `UNATTENDED=1` is in the environment (set by the ship skills). Any ambiguity is an abort with a non-zero exit, never a question. |
@@ -82,7 +82,7 @@ case "$RELEASED" in
   *) [ "$SYNC_ONLY" = 1 ] || { echo "ABORT: could not determine the released version; pass it explicitly."; exit 1; } ;;
 esac
 
-# The PR whose commits were just merged. Needed to recognize squash phantoms.
+# The PR that was just merged (reported in Step 4).
 if [ -z "$PR_NUMBER" ]; then
   PR_NUMBER=$(gh pr list --base main --head development --state merged --limit 1 --json number --jq '.[0].number')
 fi
@@ -91,74 +91,74 @@ echo "Last merged development → main PR: #${PR_NUMBER:-<none>}"
 
 Use the ship skill's own variables when called from one: `/ship-swift-library` passes `$NEW_VERSION` and `$PR_NUMBER`; `/ship-app` passes the version on `main`.
 
-## Step 1: Sync `development` onto `main` **[ref]**
+## Steps 1–2: Sync and mark the next cycle on a chore branch, land it by PR **[ref]**
 
-The right procedure depends on **how the last PR was merged**, not on which skill called this one:
-
-| Last merge was… | `development` state | Procedure |
-|---|---|---|
-| Already in sync | `origin/main` is an ancestor of `origin/development` | Nothing. Move on. |
-| A **merge commit** (`--merge`, the `/ship-app` convention) | The PR's head commit *is* in `main`'s history | `git merge origin/main` into `development`, push. Fast-forwards when `development` has nothing new. No force-push, no protection toggle. |
-| A **squash** (`--squash`, the `/ship-swift-library` convention) | The PR's head commit is *not* in `main`'s history; `development` carries phantom commits whose content already landed | Back up, reset `development` to `origin/main`, cherry-pick only commits that are **not** in the merged PR, force-push (toggling protection only if the branch is protected). |
-
-Detect it:
+**Never push to `development` and never force-push it.** Both outcomes 1 and 2 are built on one `chore/next-cycle-v<released>` branch, and that branch reaches `development` through a PR opened by `/create-pull-request`. Branch protection gates the merge exactly as it does for any feature PR. Admin bypass, protection toggling, backup branches and `reset --hard` are all gone from this skill.
 
 ```bash
-if git merge-base --is-ancestor origin/main origin/development; then
-  SYNC=none
+git checkout development && git pull --ff-only origin development
+if [ "$SYNC_ONLY" = 1 ]; then
+  CHORE_BRANCH="chore/sync-main-$(git rev-parse --short origin/main)"
 else
-  HEAD_OID=$(gh pr view "$PR_NUMBER" --json headRefOid --jq '.headRefOid' 2>/dev/null || true)
-  if [ -n "$HEAD_OID" ] && git merge-base --is-ancestor "$HEAD_OID" origin/main; then
-    SYNC=merge
-  elif [ -z "$(git diff origin/main..origin/development --stat)" ]; then
-    SYNC=squash      # no content diff but not an ancestor: phantoms only
-  elif [ -n "$HEAD_OID" ]; then
-    SYNC=squash      # phantoms plus genuinely new work; the reference separates them
-  else
-    echo "ABORT: development has diverged from main and no merged PR is known to classify the divergence."
-    echo "       Pass --pr <n> for the PR that was last merged into main."
-    exit 1
-  fi
+  CHORE_BRANCH="chore/next-cycle-v${RELEASED}"
 fi
-echo "Sync procedure: ${SYNC}"
+git checkout -b "$CHORE_BRANCH"
 ```
 
-- `SYNC=merge`:
-
-  ```bash
-  git checkout development && git pull origin development
-  git merge origin/main --no-edit      # fast-forward when possible
-  git push origin development
-  ```
-
-- `SYNC=squash`: **read `references/sync-development.md`** and follow it. It covers the backup branch, protection detection (a 404 from the protection API is a normal answer), why `git cherry` cannot be trusted after a squash, the expected version-bump conflict when run as a preflight, and the byte-identical-tree check before force-pushing.
-
-Verify, whichever path ran:
+### Step 1: Merge `main` into the chore branch
 
 ```bash
-git fetch origin -q
+if git merge-base --is-ancestor origin/main HEAD; then
+  echo "Sync: none — development already contains main's tip."
+  SYNCED=0
+else
+  git merge origin/main --no-edit || echo "CONFLICTS — resolve per references/sync-development.md, then git commit --no-edit"
+  SYNCED=1
+fi
+```
+
+The release PR merged with `--merge` (both ship skills now use merge commits), so this is an ordinary merge, usually conflict-free. A repo whose last release was **squash-merged** (the old `/ship-swift-library` convention) conflicts here on the version files. **Read `references/sync-development.md`** for how to resolve that one-time case without rewriting history.
+
+If `--sync-only`, skip Step 2. If nothing needed syncing (`SYNCED=0`) either, there is nothing to PR: report "already in sync" and stop.
+
+### Step 2: Commit the next-cycle marker **[ref]**
+
+`development` is now at or just ahead of `main` on the chore branch. Put the one commit on it that says "this is the next cycle." It guarantees the draft PR in Step 3 has a non-empty diff, and it makes "release or dev snapshot?" answerable from source.
+
+- **Library** — **read `references/library-dev-marker.md`.** Stamp every occurrence of the released version in source and docs as `X.Y.Z-dev`. **Do not** run `/toggle-sibling-libraries --to sibling`: `Package.swift` stays remote-only (`.upToNextMajor(from:)` pins) on every branch. One commit. The next ship cycle strips `-dev` and picks the actual next version then; this skill never decides it.
+
+- **App** — **read `references/app-next-version.md`.** For every app declared in `.asc.json apps[]`, advance `MARKETING_VERSION` in that app's `xcconfig` (or plist) by `--next` (default `patch`). Build numbers are **not** touched. This is the doctrine's invariant 4: `development` carries the *next* version, `main` the *current shipping* one, and the version advances only at the `development → main` merge. A `-dev` suffix is never used for apps — `MARKETING_VERSION` must stay clean numeric or App Store Connect rejects the build. One commit.
+
+### Land the chore branch
+
+Open the PR with `/create-pull-request`. Do not hand-roll `gh pr create`. That skill pushes the branch, routes `chore/*` to `development`, creates the PR ready for review, confirms CI started, and queues auto-merge.
+
+```
+/create-pull-request
+```
+
+Then wait for the merge. Step 3 needs the marker on `development`, or the draft PR has an empty diff.
+
+```bash
+CHORE_PR=$(gh pr list --head "$CHORE_BRANCH" --base development --state all --json number --jq '.[0].number')
+test -n "$CHORE_PR" || { echo "ABORT: /create-pull-request opened no PR for ${CHORE_BRANCH}"; exit 1; }
+gh pr checks "$CHORE_PR" --watch --fail-fast \
+  || { echo "ABORT: chore PR #${CHORE_PR} checks failed. Fix on ${CHORE_BRANCH}; do not bypass."; exit 1; }
+for i in $(seq 1 40); do
+  STATE=$(gh pr view "$CHORE_PR" --json state --jq '.state')
+  [ "$STATE" = MERGED ] && break
+  [ "$STATE" = CLOSED ] && { echo "ABORT: chore PR #${CHORE_PR} closed without merging."; exit 1; }
+  sleep 30
+done
+[ "$STATE" = MERGED ] || { echo "ABORT: chore PR #${CHORE_PR} is green but not merged — check mergeStateStatus/reviewDecision."; exit 1; }
+
+git checkout development && git pull --ff-only origin development
 git merge-base --is-ancestor origin/main origin/development \
   && echo "OK: development contains main's tip." \
   || { echo "ABORT: development still does not contain main."; exit 1; }
 ```
 
 If `--sync-only`, report and stop here.
-
-## Step 2: Mark the next development cycle **[ref]**
-
-`development` is now at or just ahead of `main`. Put the one commit on it that says "this is the next cycle" — the commit that guarantees the draft PR in Step 3 has a non-empty diff and that makes "release or dev snapshot?" answerable from source.
-
-- **Library** — **read `references/library-dev-marker.md`.** Stamp every occurrence of the released version in source and docs as `X.Y.Z-dev`. **Do not** run `/toggle-sibling-libraries --to sibling`: `Package.swift` stays remote-only (`.upToNextMajor(from:)` pins) on every branch. One commit. The next ship cycle strips `-dev` and picks the actual next version then; this skill never decides it.
-
-- **App** — **read `references/app-next-version.md`.** For every app declared in `.asc.json apps[]`, advance `MARKETING_VERSION` in that app's `xcconfig` (or plist) by `--next` (default `patch`). Build numbers are **not** touched. This is the doctrine's invariant 4: `development` carries the *next* version, `main` the *current shipping* one, and the version advances only at the `development → main` merge. A `-dev` suffix is never used for apps — `MARKETING_VERSION` must stay clean numeric or App Store Connect rejects the build. One commit.
-
-Push the commit to `development`:
-
-```bash
-git push origin development
-```
-
-If the push is rejected because `development` requires pull requests, do not fight the protection: branch `chore/next-dev-cycle-${RELEASED}` from `development`, push it, open a PR **into `development`** titled `Start next development cycle after v${RELEASED}`, and say so in the report. Step 3 still runs; the draft PR will show the diff once that chore PR merges.
 
 ## Step 3: Open the draft next-cycle PR
 
@@ -191,16 +191,16 @@ An existing open PR is left as-is even if it is not a draft: someone made that c
 
 State, in this order, what happened at each outcome:
 
-1. Sync procedure used (`none` / `merge` / `squash`), the backup branch name if one was pushed, and whether branch protection was toggled.
-2. The next-cycle marker: files changed, the commit SHA, and whether it landed on `development` directly or via a chore PR.
+1. Whether a sync was needed, and whether it hit the one-time squash-legacy conflict.
+2. The next-cycle marker: files changed, the commit SHA, and the chore PR that landed it.
 3. The draft PR URL, or the existing PR that was found and left alone.
 
 Report no-ops honestly. "Already in sync — nothing to merge" is a valid, complete result for outcome 1.
 
 ## Critical rules
 
-1. **Never `git merge main` after a squash merge.** It leaves the squashed commits visible in the next PR (huge commit list, zero diff) and is exactly what produces a `CONFLICTING` release PR with no CI the following cycle. Detect the merge style; do not assume it.
-2. **Never force-push `main`.** The only branch this skill rewrites is `development`, and only in the squash case, and only after pushing a backup branch.
+1. **Never push to `development`, never force-push it, never toggle its protection.** Everything lands through the chore PR, opened with `/create-pull-request`.
+2. **Never rewrite history.** No `reset --hard`, no cherry-pick replays, no force-push on any long-lived branch. Syncing is an ordinary `git merge origin/main` on the chore branch.
 3. **Never leave `development` bit-identical to `main`.** The next-cycle commit is not optional. A zero-diff PR fails to create on some repos and silently no-ops on others.
 4. **Libraries get `-dev`; apps get a real version bump.** Never put a `-dev` suffix in an app's `MARKETING_VERSION`, and never leave a library's `development` carrying the bare released version.
 5. **Libraries never get the sibling pattern back.** Retired 2026-11-04. `Package.swift` stays remote-only on `development`; cross-library work goes through tagged releases.

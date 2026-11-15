@@ -4,7 +4,7 @@ type: reference
 
 # Libraries: Mark Development with `-dev`
 
-After the sync (`/branch-hygiene` Step 1), development is bit-identical to main and carries the just-shipped clean version (e.g. `1.4.3`). Stamp it with the `-dev` marker so the branch is unambiguously distinguishable from the release.
+After the sync (`/branch-hygiene` Step 1), the chore branch is at main's content and carries the just-shipped clean version (e.g. `1.4.3`). Stamp it with the `-dev` marker so the branch is unambiguously distinguishable from the release.
 
 ## Why this exists
 
@@ -52,7 +52,7 @@ Why: the sibling helper made this machine and CI build different source. It hid 
 (e.g. SwiftBruja 1.11.0 needing mlx-swift-lm 3.32 while its floor allowed 3.31) until a consumer
 without the sibling checkout broke. Cross-library work goes through tagged releases instead.
 
-## Verify, then commit and push
+## Verify, then commit (on the chore branch)
 
 ```bash
 # Confirm every file holding the bare released version has been updated
@@ -71,5 +71,6 @@ git commit -m "Mark development as ${DEV_MARKER}
 
 Post-release dev marker. The -dev suffix will be stripped at the
 next ship cycle."
-git push origin development
 ```
+
+Do not push to `development`. This commit sits on the `chore/next-cycle-v<released>` branch and lands through the chore PR (SKILL.md, "Land the chore branch").

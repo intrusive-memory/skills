@@ -208,6 +208,19 @@ Read the result:
 
 Tell the user which case you found and what you did.
 
+### 2f′. Queue auto-merge (base `development` only)
+
+When the base is `development` and the PR is ready for review (not staying a draft), queue GitHub auto-merge so it lands once the required checks pass, with no session needed:
+
+```bash
+gh pr merge "$PR_NUMBER" --auto --merge
+# If it fails with "Auto merge is not allowed for this repository":
+gh repo edit "$(gh repo view --json nameWithOwner -q .nameWithOwner)" --enable-auto-merge
+gh pr merge "$PR_NUMBER" --auto --merge
+```
+
+Never do this when the base is `main` (or the repo default): a human merges those (`~/.claude/CLAUDE.md` § Merging PRs). For any other base, leave it alone. Say in the report that auto-merge is queued.
+
 ### 2g. Report
 
 Return the PR URL to the user verbatim. They will click through.
@@ -237,7 +250,7 @@ If the user said "draft" or "as a draft", add `--draft` and stop there. Never fo
 
 ### 3c. Confirm CI started
 
-Run Step 2f, then report (2g).
+Run Step 2f, then 2f′, then report (2g).
 
 ## Title
 
@@ -293,7 +306,7 @@ If you genuinely can't infer anything useful, fall back to a single placeholder:
 
 ## What this skill does not do
 
-- It does not merge the PR. Use the `release` skill or `gh pr merge` for that.
+- It does not merge the PR itself. For a `development` base it queues GitHub auto-merge (2f′). It never merges or auto-merges into `main`; a human does that.
 - It does not push to `main` directly. Pre-flight refuses if you're on the default branch.
 - It does not run tests or builds before finalizing. The user runs those — the PR is the artifact, not the verification gate.
 - It does not amend existing commit history. Use `git rebase` / `git commit --amend` for that.
