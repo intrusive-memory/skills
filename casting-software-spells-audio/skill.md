@@ -154,9 +154,9 @@ The standard chapter structure adapts based on mission data:
 **CRITICAL: Use locally-built binaries, NOT homebrew installs.**
 
 - `echada` — Voice generation CLI
-  - Source: `~/Projects/SwiftEchada/`
-  - Binary: `~/Projects/SwiftEchada/bin/echada`
-  - Build: `cd ~/Projects/SwiftEchada && make install`
+  - Source: `~/Projects/package-collection/pkg/SwiftEchada/`
+  - Binary: `~/Projects/package-collection/pkg/SwiftEchada/bin/echada`
+  - Build: `cd ~/Projects/package-collection/pkg/SwiftEchada && make install`
 - `diga` — Text-to-speech CLI
   - Source: `~/Projects/SwiftVoxAlta/`
   - Binary: `~/Projects/SwiftVoxAlta/bin/diga`
@@ -167,7 +167,7 @@ The standard chapter structure adapts based on mission data:
 
 **Before running**: Always rebuild from source to ensure latest binaries:
 ```bash
-cd ~/Projects/SwiftEchada && make install
+cd ~/Projects/package-collection/pkg/SwiftEchada && make install
 cd ~/Projects/SwiftVoxAlta && make install
 ```
 

@@ -1,7 +1,7 @@
 ---
 type: skill
 name: cast-voices
-description: Create multi-model .vox voice identities from the voice prompts in a podcast project's CAST.md (legacy PROJECT.md cast: on older echada binaries) using the signed echada CLI. Use this skill whenever the user asks to "create voices", "cast the voices", "generate the cast", "make the .vox files", "design a voice from a prompt", "regenerate a character's voice", or any variation of turning the voicePrompt/voiceDescription fields in the cast roster into voxalta .vox files. Generates BOTH the 1.7b and 0.6b Qwen3-TTS embeddings into each character's single .vox. Also covers the ElevenLabs path: when a character has `provider: elevenlabs` in CAST.md, or the user asks for "ElevenLabs voices", design candidate voices with `echada voices design`, let the person listen, then save their choice with `--pick` (or `echada voices assign` for premade voices). Works across all intrusive-memory.productions podcasts/* projects (confessions, mr-mr-charles, meditations, etc.).
+description: Create multi-model .vox voice identities from the voice prompts in a podcast project's CAST.md (legacy PROJECT.md cast: on older echada binaries) using the signed echada CLI. Use this skill whenever the user asks to "create voices", "cast the voices", "generate the cast", "make the .vox files", "design a voice from a prompt", "regenerate a character's voice", "make voice samples", "render dossier samples", "longer samples", or any variation of turning the voicePrompt/voiceDescription fields in the cast roster into voxalta .vox files. Generates BOTH the 1.7b and 0.6b Qwen3-TTS embeddings into each character's single .vox. Also renders playable dossier samples with `echada sample` (VoxAlta, and ElevenLabs on >= 3.2.0) and explains the long reading-passage auditions (>= 2.0.0, `--audition-variant`). Also covers the ElevenLabs path: when a character has `provider: elevenlabs` in CAST.md, or the user asks for "ElevenLabs voices", design candidate voices with `echada voices design`, let the person listen, then save their choice with `--pick` (or `echada voices assign` for premade voices). Works across all intrusive-memory.productions podcasts/* projects (confessions, mr-mr-charles, meditations, etc.).
 ---
 
 Designs neural voices from the `voicePrompt`/`voiceDescription` text in a
@@ -111,7 +111,23 @@ CAST.md.
   (`group.intrusive-memory.models`) reuses StoredModelReferences already
   downloaded into the shared container. The Homebrew `echada` is **unsigned**
   and will fail to find / re-download the models. The driver resolves the
-  signed one (`~/Projects/SwiftEchada/bin/echada`) and warns if it falls back.
+  signed one (`~/Projects/package-collection/pkg/SwiftEchada/bin/echada`;
+  the old `~/Projects/SwiftEchada/bin/echada` is checked second) and warns if
+  it falls back. Check `bin/echada --version`: a stale `bin/` build can lag
+  the Homebrew release. Rebuild with `make install && make codesign-cli`.
+- **The audition text is a long reading passage (echada >= 2.0.0).** The
+  reference clip that each `.vox` embedding is locked from is no longer a
+  single sentence. In English it is one of six curated excerpts from *The
+  North Wind and the Sun*, the *Rainbow Passage* and *Please Call Stella*
+  (34-51 words, about 12-15 seconds), which gives the clone more to lock onto.
+  Other languages still use curated single sentences. The pool entry is
+  picked by a stable hash of the character name, so a voice is reproducible.
+  But **regenerating a cast made by echada < 2.0.0 gives different voices.**
+  Warn the person before a `--force-regenerate` on an older project.
+- **`--audition-variant N`** (on `echada cast` and `echada generate vox`)
+  forces pool entry `N` (0-5 for English) for every character, for A/B
+  listening. The driver doesn't pass it. Run by hand, pass the same `N` on
+  both the 1.7b and 0.6b passes.
 
 ## Prerequisites
 
@@ -119,14 +135,14 @@ macOS, Apple Silicon. On-device (MLX); no Linux/`apt-get` path.
 
 ```bash
 # The signed, app-group-entitled echada (and diga) come from SwiftEchada/SwiftVoxAlta.
-codesign -d --entitlements - ~/Projects/SwiftEchada/bin/echada 2>/dev/null | grep group.intrusive-memory.models
+codesign -d --entitlements - ~/Projects/package-collection/pkg/SwiftEchada/bin/echada 2>/dev/null | grep group.intrusive-memory.models
 # → [String] group.intrusive-memory.models
 ```
 
-If `~/Projects/SwiftEchada/bin/echada` is missing or unsigned, build + sign it:
+If `~/Projects/package-collection/pkg/SwiftEchada/bin/echada` is missing or unsigned, build + sign it:
 
 ```bash
-cd ~/Projects/SwiftEchada && make install && make codesign-cli
+cd ~/Projects/package-collection/pkg/SwiftEchada && make install && make codesign-cli
 ```
 
 The Qwen3-TTS models must be in `~/Library/Group Containers/group.intrusive-memory.models`:
@@ -174,7 +190,7 @@ bash ~/.claude/skills/cast-voices/smoke.sh   # → "SMOKE PASS"
 
 ```bash
 cd ~/Projects/podcasts/x
-E=~/Projects/SwiftEchada/bin/echada
+E=~/Projects/package-collection/pkg/SwiftEchada/bin/echada
 [ "$("$E" --version | head -n1 | grep -oE '^[0-9]+')" -ge 1 ] && echo "cast source: CAST.md" || echo "cast source: PROJECT.md (legacy)"
 "$E" cast --project PROJECT.md --dry-run --verbose   # ensures/migrates CAST.md; "has no cast members" = stop
 "$E" generate vox --project PROJECT.md --dry-run --verbose   # 2.x+: "(empty — will skip)" or "✗" = stop; 3.0 prints each "→ <path>"
@@ -193,6 +209,50 @@ On 3.0, two more verbs:
 "$E" sample NARRATOR --all-variants --json            # every samples.yaml variant (or neutral per model size)
 ```
 
+### VoxAlta dossier samples (`echada sample`, echada >= 3.0.0)
+
+Samples are written beside the `.vox` as 24 kHz mono AAC:
+`<character dir>/voice/sample-<variant>.m4a`. Model sizes other than 1.7b
+add a suffix: `sample-neutral-0.6b.m4a`.
+
+- **`neutral` (the default) does no synthesis.** It exports the clip already
+  embedded in the `.vox`, which is the audition passage above. On a voice
+  made by echada >= 2.0.0, that is the long 12-15 second reading passage.
+  This is the best "what does this voice sound like" sample, and it's free.
+  Passing `--text` with `neutral` synthesizes new audio instead.
+  Caveat: the `sampleText` it reports is recomputed from the current pool.
+  It does not come from the `.vox`. It's wrong for voices made with
+  `--audition-variant` or by echada < 2.0.0.
+- **Any other `--variant`** (e.g. `whisper`, `angry`) synthesizes new audio.
+  The text comes from `--text`, else the character's `sampleLine` in
+  `CHARACTER.md` front matter, else a fixed neutral sentence. The variant
+  name is the delivery instruction. For a longer custom sample, pass a longer
+  `--text`. A reading-passage length (30-50 words) works better than a
+  one-liner.
+- **`--all-variants`** renders every entry in `<character dir>/voice/samples.yaml`
+  (a list of `variant`, `text`, optional `model`, `language`, `instruct`).
+  `text` is required in each entry, so every `samples.yaml` entry is
+  synthesized. To get the free embedded clip as well, run plain
+  `echada sample NAME` (and `--model 0.6b`).
+  With no `samples.yaml`, it renders `neutral` for each model size the `.vox`
+  holds. It can't be combined with `--variant` or `--text`.
+- **`--model 0.6b`** renders on the small model (default `1.7b`).
+- **`--json`** prints `variant`, `model`, `language`, `sampleText` and the
+  path for the manifest writer. echada never writes `manifest.json`. The
+  dossier builder (or SwiftDossier / Personaje) registers the files.
+
+```yaml
+# characters/MAYA.dossier/voice/samples.yaml
+- variant: neutral-long
+  text: "When the sunlight strikes raindrops in the air, they act as a prism and form a rainbow. ..."
+- variant: whisper
+  text: "Did you sleep at all? I heard you pacing until nearly four."
+  instruct: "whispering, worried"
+- variant: whisper
+  model: 0.6b
+  text: "Did you sleep at all? I heard you pacing until nearly four."
+```
+
 `--project` always points at `PROJECT.md` in both modes. On a CAST.md-capable
 binary the cast roster is read from (and written to) `CAST.md` beside it —
 seeded from a legacy `cast:` block automatically if `CAST.md` is absent — and
@@ -203,7 +263,7 @@ are rejected). On a legacy binary the same commands read/write `PROJECT.md`'s
 One ad-hoc voice from a prompt (no project), e.g. to audition wording:
 
 ```bash
-~/Projects/SwiftEchada/bin/echada voice "Warm, measured male documentary narrator. Calm baritone." \
+~/Projects/package-collection/pkg/SwiftEchada/bin/echada voice "Warm, measured male documentary narrator. Calm baritone." \
   --output /tmp/NARRATOR.vox --name NARRATOR --tts-model 0.6b --verbose   # → "Wrote /tmp/NARRATOR.vox"
 ```
 
@@ -367,7 +427,7 @@ for ElevenLabs samples: it spends credits (about 1 per character).
   (both passes) to discard and rebuild it.
 - **Model re-downloads / "not found in container"** — you're on the **unsigned**
   Homebrew `echada`. Use the signed binary (driver does this automatically):
-  `cd ~/Projects/SwiftEchada && make install && make codesign-cli`.
+  `cd ~/Projects/package-collection/pkg/SwiftEchada && make install && make codesign-cli`.
 - **`CAST.md has no cast members`** (echada 3.0) — echada no longer
   discovers characters. Build the roster with `personaje cast-discover`, or
   add members by hand.

@@ -57,17 +57,20 @@ MODELS=(1.7b 0.6b)                 # both variants, in this order
 # ── Resolve the SIGNED echada (app-group entitled). ───────────────────────
 resolve_echada() {
   if [[ -n "${ECHADA:-}" && -x "$ECHADA" ]]; then echo "$ECHADA"; return; fi
-  local signed="$HOME/Projects/SwiftEchada/bin/echada"
-  if [[ -x "$signed" ]] && codesign -d --entitlements - "$signed" 2>/dev/null \
-       | grep -q "group.intrusive-memory.models"; then echo "$signed"; return; fi
+  local signed
+  for signed in "$HOME/Projects/package-collection/pkg/SwiftEchada/bin/echada" \
+                "$HOME/Projects/SwiftEchada/bin/echada"; do
+    if [[ -x "$signed" ]] && codesign -d --entitlements - "$signed" 2>/dev/null \
+         | grep -q "group.intrusive-memory.models"; then echo "$signed"; return; fi
+  done
   command -v echada >/dev/null && { echo "echada"; return; }
   echo "";
 }
 ECHADA="$(resolve_echada)"
-[[ -n "$ECHADA" ]] || { echo "FAIL: no echada found. Build the signed CLI: (cd ~/Projects/SwiftEchada && make install && make codesign-cli)"; exit 1; }
+[[ -n "$ECHADA" ]] || { echo "FAIL: no echada found. Build the signed CLI: (cd ~/Projects/package-collection/pkg/SwiftEchada && make install && make codesign-cli)"; exit 1; }
 if ! codesign -d --entitlements - "$ECHADA" 2>/dev/null | grep -q "group.intrusive-memory.models"; then
   echo "WARN: '$ECHADA' is NOT app-group signed — it may re-download models instead of reusing the shared container."
-  echo "      Prefer the signed binary: (cd ~/Projects/SwiftEchada && make install && make codesign-cli)"
+  echo "      Prefer the signed binary: (cd ~/Projects/package-collection/pkg/SwiftEchada && make install && make codesign-cli)"
 fi
 echo "echada: $ECHADA  ($("$ECHADA" --version | head -n1))"
 
