@@ -5,7 +5,7 @@ description: >-
   Generate comic/storyboard panels and run image analysis with the SIGNED
   VinetasCLI — on-device (FLUX.2 Klein 4B / PixArt-Sigma from the shared
   `group.intrusive-memory.models` App Group cache) or in the cloud with the
-  user's own OpenAI (GPT Image 2.5), Google (Nano Banana / Gemini image), Black
+  user's own OpenAI (GPT Image 2.6 / 2.5), Google (Nano Banana 3 / Gemini image), Black
   Forest Labs or Stability key — without driving the GUI. Use whenever an
   agent needs to: generate a storyboard or sequence of comic panels from
   prompts or from a screenplay's native GLOSA `<shot>` directives; render a
@@ -103,9 +103,12 @@ for ids (don't hard-code from memory — the cloud catalog changes with releases
 |---|---|---|
 | `klein4b` | on-device | FLUX.2 Klein 4B — default; honors every flag; required for `preview`, LoRAs and `character` |
 | `pixart-sigma` | on-device | PixArt-Sigma XL |
+| `openai-gpt-image-2.6-flare` / `-sunburst` | cloud · `OPENAI_API_KEY` | $30/1M image output tokens |
 | `openai-gpt-image-2.5-flare` / `-sunburst` | cloud · `OPENAI_API_KEY` | ~$0.03–0.25/image |
-| `google-nano-banana-2.1` | cloud · `GEMINI_API_KEY` | ~$0.03–0.11/image |
-| `google-gemini-3.1-flash-image` | cloud · `GEMINI_API_KEY` | ~$0.07–0.15/image |
+| `google-nano-banana-3` | cloud · `GEMINI_API_KEY` | ~$0.03–0.11/image · Google default; 4:1 strip |
+| `google-nano-banana-2.1` | cloud · `GEMINI_API_KEY` | ~$0.03–0.11/image · 4:1 strip |
+| `google-gemini-3.1-flash-image` | cloud · `GEMINI_API_KEY` | ~$0.07–0.15/image · 4:1 strip |
+| `google-gemini-3.1-flash-lite-image` | cloud · `GEMINI_API_KEY` | ~$0.034/image (1K) |
 | `google-gemini-3-pro-image` | cloud · `GEMINI_API_KEY` | ~$0.13–0.24/image |
 | `bfl-flux-2-pro` / `-flex` | cloud · `BFL_API_KEY` | |
 | `stability-core` / `-ultra` | cloud · `STABILITY_API_KEY` | |
@@ -140,8 +143,11 @@ show the request, not what the vendor did). So:
 - No seed means **no reproducibility**; re-rendering a panel gives a new image.
 - Put anything you'd have put in `--negative` into the prompt as positive
   phrasing ("clean background, no text") instead.
-- The aspect presets they accept are `square, wide, ultrawide, portrait, panel`
-  — **not `strip`**. Check `info -m <id>` for a model's list.
+- The OpenAI and Google models accept `square, wide, ultrawide, portrait,
+  panel`. `strip` (4:1) works only on `google-nano-banana-3`,
+  `google-nano-banana-2.1` and `google-gemini-3.1-flash-image`; any other
+  model refuses it before a request is sent (exit 64). Check `info -m <id>`
+  for a model's list.
 - LoRAs, `preview`, and `character` are on-device only.
 
 **Exit codes to branch on** (cloud runs): `78` no API key (message names the

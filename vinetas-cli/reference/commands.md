@@ -18,16 +18,20 @@ to **stdout**.
 
 ## Models
 
-`"$V" list --json` is the source of truth; ids below are as of Vinetas 1.2.0.
+`"$V" list --json` is the source of truth; ids below are as of SwiftVinetas 0.29.0 (older Vinetas builds list fewer).
 
 | Name | Kind | Key / notes |
 |---|---|---|
 | `klein4b` | on-device | FLUX.2 Klein 4B — default, all flags, LoRA, preview, character |
 | `pixart-sigma` | on-device | PixArt-Sigma XL |
+| `openai-gpt-image-2.6-flare` | cloud | `OPENAI_API_KEY` |
+| `openai-gpt-image-2.6-sunburst` | cloud | `OPENAI_API_KEY` |
 | `openai-gpt-image-2.5-flare` | cloud | `OPENAI_API_KEY` |
 | `openai-gpt-image-2.5-sunburst` | cloud | `OPENAI_API_KEY` |
+| `google-nano-banana-3` | cloud | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) — Google default |
 | `google-nano-banana-2.1` | cloud | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) |
 | `google-gemini-3.1-flash-image` | cloud | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) |
+| `google-gemini-3.1-flash-lite-image` | cloud | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) |
 | `google-gemini-3-pro-image` | cloud | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) |
 | `bfl-flux-2-pro`, `bfl-flux-2-flex` | cloud | `BFL_API_KEY` |
 | `stability-core`, `stability-ultra` | cloud | `STABILITY_API_KEY` |
@@ -35,8 +39,11 @@ to **stdout**.
 `klein9b` is no longer offered by the CLI.
 
 Aspect presets (for `--aspect`): `square`, `wide`, `ultrawide`, `portrait`,
-`panel`, `strip`. Cloud models accept all but `strip` — `info -m <id>` lists
-each model's set.
+`panel`, `strip`. Cloud models accept all but `strip`, except
+`google-nano-banana-3`, `google-nano-banana-2.1` and
+`google-gemini-3.1-flash-image`, which take the 4:1 strip too. An unsupported
+ratio is refused before any request (exit 64). `info -m <id>` lists each
+model's set.
 
 Cloud models currently ignore `--steps`, `--guidance`, `--seed`, `--negative`
 (`supports*: false` in `list --json`). Keys are read from the environment only —

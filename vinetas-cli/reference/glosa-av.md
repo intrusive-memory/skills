@@ -24,7 +24,7 @@ out from the audio script; rendered panels go to `storyboards/`.
 |---|---|---|
 | `prompt` | `<prompt>` arg | the panel description. **Empty `prompt` = a defaults setter, renders nothing** (see below). |
 | `style` | `--style` | style suffix for a consistent look |
-| `model` | `--model` | any id from `vinetas list` — `klein4b`, `pixart-sigma`, or a cloud id like `google-nano-banana-2.1` (raw string; validator only warns). Cloud ids drop `steps`/`guidance`/`seed`/`negative` and reject `aspect="strip"`. |
+| `model` | `--model` | any id from `vinetas list` — `klein4b`, `pixart-sigma`, or a cloud id like `google-nano-banana-3` (raw string; validator only warns). Cloud ids drop `steps`/`guidance`/`seed`/`negative`; `aspect="strip"` works only on `google-nano-banana-3`, `google-nano-banana-2.1` and `google-gemini-3.1-flash-image`, and other cloud ids refuse it. |
 | `aspect` | `--aspect` | `square`/`wide`/`ultrawide`/`portrait`/`panel`/`strip` (raw string) |
 | `width` / `height` | `--width` / `--height` | pixel overrides; win over `aspect` |
 | `steps` | `--steps` | inference steps |
